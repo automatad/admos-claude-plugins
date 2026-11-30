@@ -44,15 +44,18 @@ Do this for each dataset the report needs (at most 8):
      Iceberg spec, and use the returned spec:
 
      ```json
-     {"source": "iceberg", "id": "wins_by_country", "event_types": ["bidWon"],
-      "measures": [{"fn": "count", "alias": "wins"},
-                   {"fn": "sum", "column": "cpm", "alias": "cpm_sum"}],
-      "dimensions": ["countryName"], "order_by": "wins",
+     {"source": "iceberg", "id": "revenue_by_country", "event_types": ["agg_adunit"],
+      "measures": [{"fn": "sum", "column": "cpm", "alias": "cpm_sum"}],
+      "dimensions": ["countryName"], "order_by": "cpm_sum",
       "window": {"unit": "days", "count": 30}}
      ```
 
      `cpm` is a price per 1,000 impressions, so a sum of it is **not** revenue: divide
-     `cpm_sum` by 1000 in the render code and label it "estimated win value".
+     `cpm_sum` by 1000 in the render code and label it "estimated revenue".
+
+     An event type that does not exist returns nothing, not an error. Common ones:
+     `agg_adunit` (one per ad unit auction, with the winning `cpm`), `pbs_agg_adunit`,
+     `mile-bidder-bids`, `mile-bidder-win-notify`, `adunit_view`, `pageview`, `session`.
 
      Visitor and request identifiers (`ip`, `ua`, `userID`, `sessionId`, `pageViewID`,
      `auctionID`, `uuid`, `referrerURL`) are never allowed. `countryName` holds ISO
