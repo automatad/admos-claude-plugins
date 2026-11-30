@@ -44,10 +44,15 @@ Do this for each dataset the report needs (at most 8):
      Iceberg spec, and use the returned spec:
 
      ```json
-     {"source": "iceberg", "id": "revenue_by_day", "event_types": ["bidWon"],
-      "measures": [{"fn": "sum", "column": "cpm", "alias": "revenue"}],
-      "dimensions": ["countryName"], "window": {"unit": "days", "count": 30}}
+     {"source": "iceberg", "id": "wins_by_country", "event_types": ["bidWon"],
+      "measures": [{"fn": "count", "alias": "wins"},
+                   {"fn": "sum", "column": "cpm", "alias": "cpm_sum"}],
+      "dimensions": ["countryName"], "order_by": "wins",
+      "window": {"unit": "days", "count": 30}}
      ```
+
+     `cpm` is a price per 1,000 impressions, so a sum of it is **not** revenue: divide
+     `cpm_sum` by 1000 in the render code and label it "estimated win value".
 
      Visitor and request identifiers (`ip`, `ua`, `userID`, `sessionId`, `pageViewID`,
      `auctionID`, `uuid`, `referrerURL`) are never allowed. `countryName` holds ISO
@@ -63,6 +68,25 @@ Do this for each dataset the report needs (at most 8):
     "columns": ["TOTAL_LINE_ITEM_LEVEL_IMPRESSIONS", "TOTAL_LINE_ITEM_LEVEL_CPM_AND_CPC_REVENUE"],
     "window": {"unit": "days", "count": 7}}
    ```
+
+**What a spec can return.** A grouped aggregate query returns at most 500 rows, an Iceberg
+one its `limit` (default 1,000). More rows than that is refused (`result_truncated`)
+rather than cut, because the missing rows are usually the newest days. Use fewer
+dimensions or a shorter window, or ask for a top list on purpose: `order_by` one of the
+spec's own metrics or measures, with a `limit` (ordering by a day or a name does not
+count). For a headline total next to a breakdown, use a second spec without dimensions;
+never add up the rows of a top list (`meta.truncated` is true there). A total over no
+events comes back as no row, not as zeros.
+
+**Ad Manager** is refused (`gam_shared_ad_units`) on a site whose root ad unit other sites
+share: the figures would be all of theirs. Use the analytics sources there.
+
+**When the data is there.** A run waits until the loader is done: an hourly window ends at
+the last loaded UTC hour (usually 10 to 35 minutes after it ended; archive hours arrive
+within about four hours), and a daily window waits for yesterday's last hours. A run that
+waits shows `data_not_ready` and is tried again every ten minutes. A scheduled version is
+held for a person when a spec returns nothing although it did before, or when the
+warehouse lost an hour for good (`meta.missing_hours`).
 
 Windows are relative to each run, for example "the last 7 days". Aggregate windows cover
 at most 119 complete days (the 120-day retention is rolling), daily rollups plus the
