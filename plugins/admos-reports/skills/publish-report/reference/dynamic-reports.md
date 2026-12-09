@@ -72,6 +72,20 @@ Do this for each dataset the report needs (at most 8):
     "window": {"unit": "days", "count": 7}}
    ```
 
+   - At most 4 dimensions and 8 columns a spec; for more breakdowns, use more specs.
+   - The window ends yesterday. Add `"include_today": true` to end it with today so far
+     (the window `count` then includes today, so 2 is yesterday and today). Today is not
+     over and its last hours fill in late; the result says so in `meta.partial_day`, and
+     the report should label that day as partial.
+   - Revenue columns come in micros: divide by 1,000,000 for the currency amount.
+   - Not every column goes with every dimension. Ad Manager refuses the combination
+     (`gam_refused`, with its reason): `TOTAL_AD_REQUESTS` is refused by `DATE`, `HOUR`,
+     `AD_UNIT_NAME` and `COUNTRY_NAME`, where `TOTAL_PROGRAMMATIC_ELIGIBLE_AD_REQUESTS`
+     works.
+   - Hourly rows add up fast: hour by country is about 7,500 rows a day for a large
+     site, and one run's data is capped at 16 MB. Keep hourly breakdowns to a few days
+     and add a spec without `HOUR` for the longer history.
+
 **What a spec can return.** A grouped aggregate query returns at most 500 rows, an Iceberg
 one its `limit` (default 1,000). More rows than that is refused (`result_truncated`)
 rather than cut, because the missing rows are usually the newest days. Use fewer
@@ -82,7 +96,9 @@ never add up the rows of a top list (`meta.truncated` is true there). A total ov
 events comes back as no row, not as zeros.
 
 **Ad Manager** is refused (`gam_shared_ad_units`) on a site whose root ad unit other sites
-share: the figures would be all of theirs. Use the analytics sources there.
+share: the figures would be all of theirs. Use the analytics sources there. It is also
+refused (`gam_no_ad_units`) on a site with no root ad units set in ADMOS; an ADMOS admin
+sets them (the site's own top-level ad units), then the report can be created.
 
 **When the data is there.** A run waits until the loader is done: an hourly window ends at
 the last loaded UTC hour (usually 10 to 35 minutes after it ended; archive hours arrive
@@ -95,7 +111,8 @@ Windows are relative to each run, for example "the last 7 days". Aggregate windo
 at most 119 complete days (the 120-day retention is rolling), daily rollups plus the
 recent hourly rows; longer questions go to Iceberg. Grouping or
 filtering by `hour` works only within 15 days; beyond that `check_report_query` sends the
-question to Iceberg. Ad Manager windows are complete days in the network's own time zone.
+question to Iceberg. Ad Manager windows are complete days in the network's own time zone,
+or end with today so far with `include_today`.
 A dynamic report's expiry is fixed when it is created and is never extended.
 
 ## 2. Write the render code
